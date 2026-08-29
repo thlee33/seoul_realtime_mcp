@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="ko" class="dark">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>서울시 실시간 도시데이터 공간 관제 포털</title>
+  
+  <!-- Tailwind CSS CDN -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: '#f0f9ff',
+              500: '#06b6d4',
+              600: '#0891b2',
+              900: '#0b1329',
+              dark: '#070c1a'
+            },
+            surge: '#f43f5e'
+          }
+        }
+      }
+    }
+  </script>
+
+  <!-- MapLibre GL JS CSS & JS -->
+  <link href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css" rel="stylesheet" />
+  <script src="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.js"></script>
+
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+  <!-- Lucide Icons CDN -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- 커스텀 스타일시트 -->
+  <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body class="bg-brand-dark text-slate-100 h-screen overflow-hidden flex flex-col font-sans antialiased">
+
+  <!-- ==================== HEADER (상단 헤더 & 티커) ==================== -->
+  <header class="h-16 bg-slate-900/95 backdrop-blur border-b border-slate-800 flex items-center justify-between px-4 z-20 shrink-0">
+    <!-- 좌측 타이틀 (클릭 시 홈 복귀 기능 - id="btn-home") -->
+    <div id="btn-home" class="flex items-center space-x-3 cursor-pointer group hover:opacity-90 transition" title="🌐 클릭 시 초기 서울시 전체 화면으로 복귀">
+      <div class="p-2 bg-cyan-500/10 border border-cyan-500/30 rounded-lg text-cyan-400 group-hover:bg-cyan-500/20 group-hover:scale-105 transition">
+        <i data-lucide="globe" class="w-6 h-6 animate-pulse"></i>
+      </div>
+      <div>
+        <h1 class="text-lg font-bold bg-gradient-to-r from-cyan-400 to-blue-500 bg-clip-text text-transparent flex items-center gap-1.5">
+          <span>서울시 실시간 도시데이터 공간 관제 포털</span>
+          <span class="text-[10px] text-cyan-300 font-normal px-1.5 py-0.5 rounded bg-cyan-950 border border-cyan-800/80">🏠 홈 복귀</span>
+        </h1>
+        <p class="text-xs text-slate-400">Seoul Real-Time Spatial Monitoring & Incident Dashboard</p>
+      </div>
+    </div>
+
+    <!-- 중앙 실시간 급증 알림 티커 (Surge Ticker) -->
+    <div id="surge-ticker" class="hidden md:flex items-center bg-rose-950/40 border border-rose-500/40 px-4 py-1.5 rounded-full shadow-lg shadow-rose-950/20 max-w-xl">
+      <span class="flex h-2.5 w-2.5 relative mr-2.5">
+        <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75"></span>
+        <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-rose-500"></span>
+      </span>
+      <div id="surge-ticker-content" class="text-xs font-semibold text-rose-200 truncate mr-3">
+        🚨 급증 감지중... 데이터를 수신 중입니다.
+      </div>
+      <button id="btn-surge-drilldown" class="shrink-0 bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold px-3 py-1 rounded-full transition flex items-center space-x-1 shadow">
+        <span>🚨 관제전환</span>
+        <i data-lucide="arrow-up-right" class="w-3.5 h-3.5"></i>
+      </button>
+    </div>
+
+    <!-- 우측 MCP 연결 상태 및 시각 -->
+    <div class="flex items-center space-x-4">
+      <div id="mcp-status-badge" class="flex items-center space-x-1.5 px-3 py-1 rounded-md text-xs font-medium bg-slate-800 text-slate-300 border border-slate-700">
+        <span class="w-2 h-2 rounded-full bg-yellow-400 animate-pulse" id="mcp-dot"></span>
+        <span id="mcp-status-text">상태 확인중</span>
+      </div>
+
+      <div class="text-xs text-slate-400 hidden lg:block" id="current-clock">
+        00:00:00
+      </div>
+
+      <button id="btn-refresh" title="데이터 즉시 갱신" class="p-2 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-lg transition">
+        <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN CONTENT AREA ==================== -->
+  <div class="flex-1 flex relative overflow-hidden">
+
+    <!-- GIS MAP CONTAINER -->
+    <div id="map-container" class="flex-1 h-full w-full relative">
+      <div id="map" class="w-full h-full"></div>
+
+      <!-- 좌측 상단 컨트롤 패널 (상단: 배경지도 드롭다운 / 하단: 2줄 2x2 정돈된 버튼 패널) -->
+      <div class="absolute top-4 left-4 z-10 bg-slate-900/95 backdrop-blur border border-slate-700/80 p-3 rounded-2xl shadow-2xl space-y-3 w-80">
+        
+        <!-- 1번째 줄: 배경지도 셀렉터 (브이월드 일반 기본) -->
+        <div class="flex flex-col space-y-1">
+          <label for="basemap-select" class="text-[11px] font-bold text-slate-400 flex items-center space-x-1">
+            <i data-lucide="layers" class="w-3.5 h-3.5 text-cyan-400"></i>
+            <span>배경지도 선택</span>
+          </label>
+          <select id="basemap-select" class="bg-slate-950 text-cyan-300 font-bold border border-cyan-500/50 rounded-xl px-3 py-2 text-xs outline-none cursor-pointer hover:border-cyan-400 transition shadow-inner">
+            <option value="vworld-base" selected>🇰🇷 브이월드 일반지도 (기본)</option>
+            <option value="vworld-sat">🛰️ 브이월드 영상지도</option>
+            <option value="vworld-white">🤍 브이월드 백지도 (White)</option>
+            <option value="vworld-night">🌙 브이월드 야간지도 (Night)</option>
+            <option value="osm-standard">🌐 OpenStreetMap (표준)</option>
+            <option value="esri-sat">🛰️ Esri World Satellite</option>
+            <option value="esri-topo">⛰️ Esri World Topo</option>
+          </select>
+        </div>
+
+        <div class="h-px bg-slate-800 w-full"></div>
+
+        <!-- 2번째 줄: 4개 레이어 토글 버튼 (2x2 그리드: 위 2개, 아래 2개) -->
+        <div class="space-y-1">
+          <span class="text-[11px] font-bold text-slate-400 block mb-1">관제 레이어 토글</span>
+          <div class="grid grid-cols-2 gap-2">
+            <!-- 윗 줄 2개 -->
+            <button data-layer="population" class="btn-layer active justify-center py-2">
+              <i data-lucide="users" class="w-3.5 h-3.5"></i>
+              <span>인구 혼잡</span>
+            </button>
+            <button data-layer="events" class="btn-layer active justify-center py-2">
+              <i data-lucide="ticket" class="w-3.5 h-3.5"></i>
+              <span>문화 행사</span>
+            </button>
+            <!-- 아랫 줄 2개 -->
+            <button data-layer="bikes" class="btn-layer active justify-center py-2">
+              <i data-lucide="bike" class="w-3.5 h-3.5"></i>
+              <span>따릉이 잔여</span>
+            </button>
+            <button data-layer="parking" class="btn-layer active justify-center py-2">
+              <i data-lucide="square-parking" class="w-3.5 h-3.5"></i>
+              <span>주차장 잔여</span>
+            </button>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- 범례 (Legend) 하단 안내 -->
+      <div class="absolute bottom-4 left-4 z-10 bg-slate-900/90 backdrop-blur border border-slate-800 p-3 rounded-xl shadow-xl text-xs space-y-2">
+        <div class="font-bold text-slate-300 mb-1 flex items-center space-x-1">
+          <i data-lucide="info" class="w-3.5 h-3.5 text-cyan-400"></i>
+          <span>POI(주요 상권/지역) 혼잡도 범례</span>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="flex items-center space-x-1"><span class="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span> <span>여유</span></span>
+          <span class="flex items-center space-x-1"><span class="w-3 h-3 rounded-full bg-blue-500 inline-block"></span> <span>보통</span></span>
+          <span class="flex items-center space-x-1"><span class="w-3 h-3 rounded-full bg-amber-500 inline-block"></span> <span>약간 붐빔</span></span>
+          <span class="flex items-center space-x-1"><span class="w-3 h-3 rounded-full bg-rose-500 inline-block"></span> <span>붐빔</span></span>
+        </div>
+        <div class="text-[11px] text-slate-400 border-t border-slate-800 pt-1.5">
+          * 지도의 👥 아이콘은 서울 대표 상권/POI 지점입니다. 클릭 시 2열 패널로 상세 관제됩니다.
+        </div>
+      </div>
+    </div>
+
+    <!-- 우측 심층 관제 2열 배치 슬라이드 패널 (DRILL-DOWN PANEL - 2 COLUMNS) -->
+    <aside id="drilldown-panel" class="w-[820px] max-w-[90vw] bg-slate-900/95 backdrop-blur border-l border-slate-800 h-full flex flex-col shadow-2xl transition-all duration-300 z-10 shrink-0">
+      
+      <!-- 패널 상단 헤더 -->
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between bg-slate-900/70 shrink-0">
+        <div class="flex items-center space-x-3">
+          <span class="px-2.5 py-1 bg-cyan-500/10 border border-cyan-500/30 text-cyan-400 text-xs font-bold rounded-md" id="panel-poi-id">SEOUL-ALL</span>
+          <div>
+            <h2 class="text-xl font-extrabold text-white leading-none" id="panel-poi-name">📊 서울시 실시간 핫스팟 순위</h2>
+            <span class="text-xs text-slate-400 mt-0.5 block" id="panel-poi-category">지역 카드를 클릭하면 해당 명소로 지도 이동 및 2열 심층 상세 분석이 시작됩니다</span>
+          </div>
+        </div>
+
+        <div class="flex items-center space-x-2">
+          <!-- 전체 목록 돌아가기 버튼 -->
+          <button id="btn-back-to-list" class="hidden px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-bold border border-slate-700 rounded-lg transition flex items-center space-x-1 shadow">
+            <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+            <span>전체 목록</span>
+          </button>
+          <button id="btn-close-panel" class="p-2 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition">
+            <i data-lucide="x" class="w-5 h-5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- 패널 데이터 본문 (2열 GRID 레이아웃) -->
+      <div class="flex-1 overflow-y-auto p-4 custom-scrollbar">
+
+        <!-- [초기 상태] 서울 전체 주요 POI 실시간 인구 급증 & 혼잡도 핫스팟 목록 영역 -->
+        <div id="panel-placeholder" class="space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+            <div class="flex items-center space-x-2">
+              <i data-lucide="flame" class="w-5 h-5 text-rose-500"></i>
+              <h3 class="text-sm font-extrabold text-white">서울시 10개 대표 관제 지역 실시간 인구 & 혼잡 순위</h3>
+            </div>
+            <span class="text-xs text-slate-400">3분 자동 갱신</span>
+          </div>
+
+          <!-- 동적 2열 핫스팟 카드 목록 그리드 -->
+          <div id="overall-ranking-container" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <!-- JS 동적 생성 -->
+          </div>
+        </div>
+
+        <!-- [상세 관제 상태] 2열(2-Column) 상세 관제 콘텐츠 그리드 영역 -->
+        <div id="panel-content" class="hidden grid grid-cols-1 md:grid-cols-2 gap-4">
+
+          <!-- ================= LEFT COLUMN ================= -->
+          <div class="space-y-4">
+            
+            <!-- [1] 실시간 인구 및 예측 추이 -->
+            <div class="card-panel">
+              <div class="card-title">
+                <i data-lucide="users" class="w-4 h-4 text-cyan-400"></i>
+                <span>[1] 실시간 인구 및 예측 추이</span>
+              </div>
+              
+              <!-- 혼잡도 현황 -->
+              <div class="flex items-center justify-between p-3 bg-slate-800/60 rounded-xl border border-slate-700/50 mt-2">
+                <div>
+                  <div class="text-xs text-slate-400">현재 혼잡도</div>
+                  <div class="text-lg font-black text-white flex items-center space-x-2 mt-0.5">
+                    <span id="pop-congest-label" class="px-2.5 py-0.5 rounded-md text-xs bg-rose-500/20 text-rose-400 border border-rose-500/40">붐빔</span>
+                    <span id="pop-range-text" class="text-sm font-bold">12.0만 ~ 13.5만명</span>
+                  </div>
+                </div>
+                <div class="text-right">
+                  <div class="text-xs text-slate-400">피크 예측</div>
+                  <div class="text-xs font-bold text-amber-400 mt-0.5" id="pop-max-hour">21:00 피크 예상</div>
+                </div>
+              </div>
+
+              <!-- 성별/연령대/방문객 비중 -->
+              <div class="grid grid-cols-2 gap-2 mt-2 text-xs">
+                <div class="p-2 bg-slate-800/40 rounded-lg border border-slate-800">
+                  <span class="text-slate-400">2030 비중:</span>
+                  <span class="font-bold text-cyan-400 ml-1" id="pop-age-2030">60.5%</span>
+                </div>
+                <div class="p-2 bg-slate-800/40 rounded-lg border border-slate-800">
+                  <span class="text-slate-400">비상주 방문객:</span>
+                  <span class="font-bold text-purple-400 ml-1" id="pop-non-resnt">75.5%</span>
+                </div>
+              </div>
+
+              <!-- Chart.js 인구 예측 그래프 -->
+              <div class="mt-3">
+                <div class="text-xs font-semibold text-slate-400 mb-1">향후 24시간 혼잡도 예측</div>
+                <div class="h-44 w-full relative">
+                  <canvas id="chart-population"></canvas>
+                </div>
+              </div>
+            </div>
+
+            <!-- [2] 당일 문화행사/축제 -->
+            <div class="card-panel">
+              <div class="card-title">
+                <i data-lucide="ticket" class="w-4 h-4 text-emerald-400"></i>
+                <span>[2] 당일 문화행사 / 축제</span>
+                <span id="events-count-badge" class="ml-auto text-xs px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">0건</span>
+              </div>
+              <div id="events-list-container" class="space-y-2 mt-2">
+                <!-- JS 동적 생성 -->
+              </div>
+            </div>
+
+          </div> <!-- /LEFT COLUMN -->
+
+          <!-- ================= RIGHT COLUMN ================= -->
+          <div class="space-y-4">
+            
+            <!-- [3] 상권 소비 및 업종 순위 -->
+            <div class="card-panel">
+              <div class="card-title">
+                <i data-lucide="credit-card" class="w-4 h-4 text-purple-400"></i>
+                <span>[3] 상권 소비 및 인기 업종</span>
+              </div>
+              
+              <div class="flex items-center justify-between p-3 bg-slate-800/60 rounded-xl border border-slate-700/50 mt-2">
+                <div>
+                  <div class="text-xs text-slate-400">전시간 대비 소비 변화</div>
+                  <div class="text-sm font-bold text-emerald-400 flex items-center space-x-1 mt-0.5" id="consumption-change">
+                    <i data-lucide="trending-up" class="w-4 h-4"></i>
+                    <span>+38.2% (분주함)</span>
+                  </div>
+                </div>
+                <div class="text-right">
+                  <div class="text-xs text-slate-400">20~40대 결제 비중</div>
+                  <div class="text-xs font-bold text-purple-300 mt-0.5" id="consumption-age-rate">68.4%</div>
+                </div>
+              </div>
+
+              <!-- 업종 순위 차트 -->
+              <div class="mt-3">
+                <div class="text-xs font-semibold text-slate-400 mb-1">인기 업종 Top 5</div>
+                <div id="industry-ranking-container" class="space-y-2">
+                  <!-- JS 동적 생성 프로그래스 바 -->
+                </div>
+              </div>
+            </div>
+
+            <!-- [4] 라스트마일 & 대중교통 접근성 -->
+            <div class="card-panel">
+              <div class="card-title">
+                <i data-lucide="subway" class="w-4 h-4 text-amber-400"></i>
+                <span>[4] 라스트마일 & 대중교통 접근성</span>
+              </div>
+
+              <!-- 지하철 승하차 현황 -->
+              <div class="p-3 bg-slate-800/60 rounded-xl border border-slate-700/50 mt-2">
+                <div class="flex items-center justify-between mb-1.5">
+                  <div class="font-bold text-xs text-slate-200" id="subway-station-name">여의도역 (2호선/9호선)</div>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-400 border border-blue-500/30">지하철</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2 text-center text-xs">
+                  <div class="p-1.5 bg-slate-900/60 rounded border border-slate-800">
+                    <span class="text-slate-400">시간당 승차:</span>
+                    <span class="font-bold text-emerald-400 ml-1" id="subway-ride-count">24,800명</span>
+                  </div>
+                  <div class="p-1.5 bg-slate-900/60 rounded border border-slate-800">
+                    <span class="text-slate-400">시간당 하차:</span>
+                    <span class="font-bold text-cyan-400 ml-1" id="subway-alight-count">23,200명</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 따릉이 & 주차장 잔여량 현황 요약 -->
+              <div class="grid grid-cols-2 gap-2 mt-2">
+                <div class="p-3 bg-slate-800/60 rounded-xl border border-slate-700/50">
+                  <div class="flex items-center space-x-1.5 text-xs text-slate-400 mb-1">
+                    <i data-lucide="bike" class="w-4 h-4 text-emerald-400"></i>
+                    <span>따릉이 잔여</span>
+                  </div>
+                  <div class="text-base font-black text-white" id="bike-summary">12대 / 3개소</div>
+                </div>
+                <div class="p-3 bg-slate-800/60 rounded-xl border border-slate-700/50">
+                  <div class="flex items-center space-x-1.5 text-xs text-slate-400 mb-1">
+                    <i data-lucide="square-parking" class="w-4 h-4 text-blue-400"></i>
+                    <span>주차장 잔여</span>
+                  </div>
+                  <div class="text-base font-black text-white" id="parking-summary">57면 / 2개소</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- [5] 기상 및 대기질 -->
+            <div class="card-panel">
+              <div class="card-title">
+                <i data-lucide="cloud-sun" class="w-4 h-4 text-sky-400"></i>
+                <span>[5] 실시간 기상 및 대기질</span>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2 mt-2">
+                <!-- 날씨 카드 -->
+                <div class="p-3 bg-slate-800/60 rounded-xl border border-slate-700/50 flex flex-col justify-between">
+                  <div>
+                    <div class="text-xs text-slate-400">현재 기온</div>
+                    <div class="text-lg font-black text-amber-300 mt-0.5" id="weather-temp">22.4℃</div>
+                  </div>
+                  <div class="text-xs text-slate-400 mt-2 space-y-0.5">
+                    <div>체감: <span class="text-slate-200 font-medium" id="weather-sensible">23.4℃</span></div>
+                    <div>습도: <span class="text-slate-200 font-medium" id="weather-humidity">58%</span></div>
+                  </div>
+                </div>
+
+                <!-- 대기질 카드 -->
+                <div class="p-3 bg-slate-800/60 rounded-xl border border-slate-700/50 flex flex-col justify-between">
+                  <div>
+                    <div class="text-xs text-slate-400">대기질 상태</div>
+                    <div class="text-base font-bold text-emerald-400 mt-0.5 flex items-center space-x-1">
+                      <span id="air-grade-badge" class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 text-xs">보통</span>
+                      <span id="air-index-val">55</span>
+                    </div>
+                  </div>
+                  <div class="text-xs text-slate-400 mt-2 space-y-0.5">
+                    <div>미세(PM10): <span class="text-slate-200 font-medium" id="air-pm10">34</span></div>
+                    <div>초미세(PM2.5): <span class="text-slate-200 font-medium" id="air-pm25">18</span></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+          </div> <!-- /RIGHT COLUMN -->
+
+        </div> <!-- /panel-content -->
+
+      </div>
+    </aside>
+
+  </div>
+
+  <!-- 앱 스크립트 연결 -->
+  <script src="/static/js/chart.js"></script>
+  <script src="/static/js/map.js"></script>
+  <script src="/static/js/app.js"></script>
+</body>
+</html>

@@ -67,8 +67,3 @@
 
 ---
 
-## 🌐 Vercel $0 무료 배포 방법
-
-1. 본 저장소를 GitHub에 커밋 및 푸시합니다.
-2. [Vercel.com](https://vercel.com)에 로그인 후 `Import Project`로 GitHub 저장소를 선택합니다.
-3. `Deploy` 버튼을 누르면 1분 뒤 무료 웹 URL이 자동으로 발급됩니다!

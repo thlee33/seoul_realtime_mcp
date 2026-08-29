@@ -1,6 +1,6 @@
 /**
  * MapLibre GL JS 기반 래스터 타일 레이어 전환 및 GIS 맵 관리 모듈
- * (초기 뷰 서쪽 이동으로 잠실 명소 라벨 잘림 100% 방지)
+ * (우측 대시보드 820px 패널 가림 방지 동쪽 중심점 한번 더 이동: 127.0110)
  */
 
 let map = null;
@@ -66,8 +66,8 @@ const BASEMAP_LAYERS = [
 
 let activeBasemapId = 'vworld-base';
 
-// 우측 820px 관제 패널 가림 방지 용 서쪽 이동 중심점 (경도 126.9650, 줌 11.2)
-const DEFAULT_SEOUL_CENTER = [126.9650, 37.5450];
+// 우측 관제 패널 가림 방지 정밀 동쪽 이동 중심점 (경도 127.0110, 줌 11.2)
+const DEFAULT_SEOUL_CENTER = [127.0110, 37.5450];
 const DEFAULT_SEOUL_ZOOM = 11.2;
 
 /**

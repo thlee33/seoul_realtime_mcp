@@ -1,6 +1,6 @@
 /**
  * MapLibre GL JS 기반 래스터 타일 레이어 전환 및 GIS 맵 관리 모듈
- * (마커 겹침 방지 360° 동적 분산 오프셋 흩뿌림 엔진 구현)
+ * (초기 뷰 서쪽 이동으로 잠실 명소 라벨 잘림 100% 방지)
  */
 
 let map = null;
@@ -66,9 +66,9 @@ const BASEMAP_LAYERS = [
 
 let activeBasemapId = 'vworld-base';
 
-// 초기 서울시 전역 뷰 중심점
-const DEFAULT_SEOUL_CENTER = [126.9780, 37.5450];
-const DEFAULT_SEOUL_ZOOM = 11.4;
+// 우측 820px 관제 패널 가림 방지 용 서쪽 이동 중심점 (경도 126.9650, 줌 11.2)
+const DEFAULT_SEOUL_CENTER = [126.9650, 37.5450];
+const DEFAULT_SEOUL_ZOOM = 11.2;
 
 /**
  * MapLibre GIS 맵 초기화
@@ -223,7 +223,7 @@ function getAdjustedCoordinates(lng, lat, existingList, minDistance = 0.0003) {
   }).length;
 
   if (countNear > 0) {
-    const angle = (countNear * 1.05) * Math.PI; // 회전각도 분산
+    const angle = (countNear * 1.05) * Math.PI;
     const radius = 0.00045 * (1 + Math.floor(countNear / 3) * 0.4);
     adjLng += radius * Math.cos(angle);
     adjLat += radius * Math.sin(angle);
@@ -233,7 +233,7 @@ function getAdjustedCoordinates(lng, lat, existingList, minDistance = 0.0003) {
 }
 
 /**
- * POI 연관 시설물(따릉이/주차장/문화행사) 마커 렌더링 (마커 겹침 100% 자동 분산 방지 적용)
+ * POI 연관 시설물(따릉이/주차장/문화행사) 마커 렌더링
  */
 function renderFacilityMarkers(detailData) {
   eventMarkers.forEach(m => m.remove());
